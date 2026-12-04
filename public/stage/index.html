@@ -441,7 +441,16 @@ $('go').onclick=enterFS;
 const installed=matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches;
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&!installed&&matchMedia('(pointer:coarse)').matches)$('start').classList.remove('gone')});
 if(installed||!matchMedia('(pointer:coarse)').matches){$('start').classList.add('gone');keepAwake()}
-if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Offline: the service worker stores the whole app on the first start; later starts never need the network.
+if('serviceWorker' in navigator&&isSecureContext){
+  navigator.serviceWorker.register('sw.js').catch(e=>toast('Offline copy failed: '+e.message));
+  navigator.serviceWorker.addEventListener('message',e=>{
+    if(e.data?.type==='offline-ready'&&!localStorage.stageOffline){localStorage.stageOffline=1;toast('Stored on this phone · works offline')}
+    if(e.data?.type==='update-ready')toast('Update downloaded · used at next start');
+  });
+  navigator.serviceWorker.ready.then(r=>r.active?.postMessage('status'));
+  navigator.storage?.persist?.(); // ask Android not to clear the stored app when space runs low
+}
 </script>
 </body>
 </html>
