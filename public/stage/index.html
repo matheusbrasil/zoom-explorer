@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0d0f14">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>Stage: MS-60B+ controller (mockup)</title>
+<style>
+:root{
+  --bg:#0d0f14; --panel:#161a22; --panel2:#1e2430; --line:#2a3140; --text:#e8ecf3; --dim:#8a93a6;
+  --accent:#4ad6c4; --warn:#ffb547; --bad:#ff5d6c;
+  --c-dyn:#5aa8ff; --c-flt:#b38cff; --c-drv:#ff7a59; --c-amp:#ffb547; --c-mod:#4ad6c4; --c-sfx:#ff6fb5; --c-dly:#7bd88f; --c-rev:#8fb8ff;
+  --safe:22px; /* keep touch targets off the curved edges */
+}
+/* App feel: nothing scrolls, bounces, zooms or selects. Long lists are paged and swiped instead. */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+*::-webkit-scrollbar{display:none}
+html,body{height:100%;background:#000;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none;touch-action:none;position:fixed;inset:0}
+button{font-family:inherit}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#stage{position:absolute;left:50%;top:50%;width:640px;height:360px;transform-origin:center;background:var(--bg);display:grid;grid-template-columns:60px 1fr;overflow:hidden}
+/* rail: drawn icons (no emoji glyphs) + labels */
+#rail{display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:8px 4px 8px 8px;background:#0a0c10;border-right:1px solid var(--line)}
+#rail button{height:48px;border:0;border-radius:12px;background:transparent;color:var(--dim);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:8.5px;font-weight:700;letter-spacing:.6px}
+#rail button.on{background:var(--panel2);color:var(--accent)}
+#rail .sp{flex:1}
+#conn{align-self:center;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);margin-bottom:4px}
+main{position:relative}
+.screen{position:absolute;inset:10px var(--safe) 10px 12px;display:none;flex-direction:column;gap:8px}
+.screen.on{display:flex}
+.hdr{display:flex;align-items:center;gap:10px;height:40px;flex:none}
+.pnum{font:700 26px/1 ui-monospace,Consolas,monospace;color:var(--accent);min-width:50px}
+.pname{font-weight:700;font-size:22px;letter-spacing:.5px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:0 10px;height:32px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);white-space:nowrap}
+.chip b{color:var(--text);font-size:14px}
+button.chip{cursor:pointer}
+.chip.dirty{border-color:var(--warn);color:var(--warn)}
+.ttl{font-size:13px;font-weight:700;letter-spacing:1px;color:var(--dim);flex:1}
+/* play tiles: 0-6 effects; tap = on/off, hold + drag = reorder, pencil = edit */
+.tiles{flex:1;display:grid;gap:7px;min-height:0;position:relative}
+.tile{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 8px 8px;display:flex;flex-direction:column;overflow:hidden;min-width:0;transition:background .15s,border-color .15s,transform .15s}
+.tile::before{content:"";position:absolute;left:0;top:0;right:0;height:4px;background:var(--cat)}
+.tile .cat{font-size:9.5px;letter-spacing:1px;color:var(--cat);font-weight:800}
+.tile .nm{font-size:var(--nmfs,16px);font-weight:800;margin-top:4px;line-height:1.12;word-break:normal;overflow-wrap:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.tile .bot{margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between}
+.tile .ed{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);display:grid;place-items:center}
+.tile .ed svg{width:16px;height:16px}
+.tile .led{width:14px;height:14px;border-radius:50%;background:#333;margin:0 4px 4px 0}
+.tile .pos{position:absolute;right:8px;top:9px;font:700 10px ui-monospace,Consolas,monospace;color:var(--dim)}
+.tile.on{background:linear-gradient(180deg,color-mix(in srgb,var(--cat) 22%,var(--panel)),var(--panel));border-color:color-mix(in srgb,var(--cat) 60%,var(--line))}
+.tile.on .led{background:var(--cat);box-shadow:0 0 12px var(--cat)}
+.tile.off .nm{color:var(--dim)}
+.tile.lift{transform:scale(1.06) translateY(-4px);box-shadow:0 12px 30px #000c;z-index:2;border-color:var(--accent)}
+.tile.empty{border-style:dashed;align-items:center;justify-content:center;color:var(--dim)}
+.tile.empty::before{display:none}
+.tile.empty svg{width:30px;height:30px}
+.tile.none{grid-column:1/-1;flex-direction:row;gap:10px;font-size:15px}
+.hint{font-size:10.5px;color:var(--dim);text-align:center;height:12px;flex:none;margin-top:-3px}
+.nav{display:grid;grid-template-columns:1fr 64px 1fr;gap:8px;height:60px;flex:none}
+.nav button{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:14px;font-size:14px;font-weight:700;text-align:left;padding:0 14px;display:flex;flex-direction:column;justify-content:center}
+.nav button small{display:block;color:var(--dim);font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav .lab{display:flex;align-items:center;gap:4px}.nav .lab svg{width:18px;height:18px;stroke-width:2.6}
+.nav button.nx{text-align:right;align-items:flex-end}
+.nav button.tu{align-items:center;padding:0;color:var(--dim)}
+/* edit */
+.chain{display:flex;align-items:center;gap:4px;height:54px;flex:none}
+.chain .io{font-size:9px;color:var(--dim);width:20px;text-align:center}
+.slot{flex:1;min-width:0;height:100%;border-radius:10px;background:var(--panel);border:1px solid var(--line);padding:5px 5px 5px 9px;position:relative;overflow:hidden}
+.slot::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--cat)}
+.slot .nm{font-weight:800;font-size:11.5px;line-height:1.1;word-break:normal;overflow-wrap:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.slot .cat{font-size:8.5px;color:var(--cat);letter-spacing:1px;font-weight:700}
+.slot.off{opacity:.45}
+.slot.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.slot.add{flex:.45;display:grid;place-items:center;border-style:dashed;color:var(--dim);padding:0}
+.slot.add::before{display:none}
+.knobs{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,1fr);gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 8px;align-items:center;position:relative}
+.knob{display:flex;flex-direction:column;align-items:center;gap:4px}
+.knob svg{width:84px;height:84px}
+.knob .v{font:600 15px ui-monospace,Consolas,monospace}
+.knob .n{font-size:11px;color:var(--dim);letter-spacing:.5px}
+.knob.drag .v{color:var(--accent)}
+.knobs .pages{position:absolute;left:0;right:0;bottom:6px;justify-content:center}
+.tools{display:flex;gap:7px;height:40px;align-items:center;flex:none}
+.tools button{height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:0 11px;font-size:12px;font-weight:600;white-space:nowrap;display:flex;align-items:center;gap:5px}
+.tools button svg{width:16px;height:16px}
+.tools button.pri{background:var(--accent);color:#04201c;border:0;font-weight:800}
+.tools .grow{flex:1}
+.dsp{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
+.dsp .bar{width:70px;height:8px;border-radius:4px;background:var(--panel2);overflow:hidden}
+.dsp .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--warn))}
+.pages{display:flex;gap:6px;align-items:center}
+.pages i{width:7px;height:7px;border-radius:50%;background:var(--line)}
+.pages i.on{background:var(--accent);width:18px;border-radius:4px}
+/* picker */
+.pick{flex:1;display:grid;grid-template-columns:104px 1fr;gap:8px;min-height:0}
+.cats{display:flex;flex-direction:column;gap:2px}
+.cats button{border:0;border-radius:9px;background:transparent;color:var(--dim);text-align:left;padding:0 10px;height:32px;font-size:13px;font-weight:700}
+.cats button.on{background:var(--panel2);color:var(--cat)}
+.fxwrap{display:flex;flex-direction:column;gap:6px;min-height:0}
+.fxgrid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:7px;min-height:0}
+.fx{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;position:relative;overflow:hidden}
+.fx .nm{font-weight:800;font-size:14px}
+.fx .d{font-size:11px;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fx .ld{position:absolute;right:8px;top:8px;font-size:10px;color:var(--dim)}
+.fx .tag{position:absolute;right:8px;bottom:7px;font-size:9px;font-weight:800;letter-spacing:.5px;padding:2px 6px;border-radius:6px;background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent)}
+.fx.no{opacity:.35}
+.fx.blank{visibility:hidden}
+/* patches */
+.pgrid{flex:1;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(4,1fr);gap:6px;min-height:0}
+.pc{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 8px;position:relative;overflow:hidden}
+.pc .n{font:700 11px ui-monospace,Consolas,monospace;color:var(--dim)}
+.pc .t{font-weight:800;font-size:12.5px;line-height:1.1;margin-top:2px;word-break:break-word;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.pc .dots{position:absolute;right:6px;top:8px;display:flex;gap:2px}.pc .dots i{width:5px;height:5px;border-radius:50%}
+.pc.cur{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel))}
+.banks{display:flex;gap:4px;flex:1}
+.banks button{flex:1;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--panel);color:var(--dim);font:600 12px ui-monospace,Consolas,monospace}
+.banks button.on{background:var(--panel2);color:var(--accent);border-color:var(--accent)}
+.swipe{transition:transform .18s ease,opacity .18s ease}
+.swipe.out-l{transform:translateX(-24px);opacity:0}.swipe.out-r{transform:translateX(24px);opacity:0}
+/* pedal settings: 2 x 3 cards, no scrolling */
+.sgrid{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(3,1fr);gap:7px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
+.card .top{display:flex;justify-content:space-between;align-items:baseline}
+.card .k{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--dim)}
+.card .val{font:700 18px ui-monospace,Consolas,monospace}
+.card .note{font-size:9.5px;color:var(--dim)}
+.card .note.w{color:var(--warn)}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:44px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font-size:20px;font-weight:700}
+.step .note{flex:1;text-align:center}
+.slider{position:relative;height:30px;display:flex;align-items:center}
+.slider .tr{position:absolute;left:0;right:0;height:6px;border-radius:3px;background:var(--panel2)}
+.slider .fi{position:absolute;left:0;height:6px;border-radius:3px;background:var(--accent)}
+.slider .th{position:absolute;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--text);box-shadow:0 2px 6px #0008}
+.slider.mid .fi{background:none}
+.slider .ends{position:absolute;left:0;right:0;top:-6px;display:flex;justify-content:space-between;font-size:9px;color:var(--dim)}
+.taps{display:flex;gap:4px}
+.taps button{flex:1;height:32px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--dim);font-size:11px;font-weight:700}
+.taps button.on{border-color:var(--accent);color:#04201c;background:var(--accent)}
+.tog{width:56px;height:30px;border-radius:15px;background:var(--panel2);border:1px solid var(--line);position:relative}
+.tog::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--dim);transition:.15s}
+.tog.on{background:var(--warn);border-color:var(--warn)}.tog.on::after{left:29px;background:#201400}
+/* tuner */
+.tuner{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.tuner .note{font-size:110px;font-weight:800;line-height:1;color:var(--accent)}
+.tuner .scale{width:80%;height:14px;border-radius:7px;background:linear-gradient(90deg,var(--bad),var(--warn),var(--accent),var(--warn),var(--bad));position:relative}
+.tuner .scale i{position:absolute;top:-6px;width:4px;height:26px;background:#fff;border-radius:2px;left:calc(50% + 6%)}
+.tuner .cents{color:var(--dim);font-size:14px}
+.toast{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 12px;font-size:12px;opacity:0;transition:.2s;pointer-events:none;white-space:nowrap;z-index:5}
+.toast.on{opacity:1}
+#start{position:fixed;inset:0;z-index:9;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+#start button{background:var(--accent);color:#04201c;border:0;border-radius:16px;font-size:20px;font-weight:800;padding:18px 34px}
+#start p{color:var(--dim);font-size:13px;max-width:80%;text-align:center}
+#start.gone{display:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-play" viewBox="0 0 24 24"><rect x="3" y="5" width="5" height="14" rx="1.5"/><rect x="10" y="5" width="5" height="14" rx="1.5"/><rect x="17" y="5" width="4" height="14" rx="1.5"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><circle cx="7" cy="12" r="3.5"/><circle cx="17" cy="12" r="3.5"/><path d="M7 8.5V4M17 8.5V4M7 20v-4.5M17 20v-4.5"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-pedal" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 16a8 8 0 0 1 16 0"/><path d="M12 16l3.5-6"/><circle cx="12" cy="16" r="1.3"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></symbol>
+</svg>
+<div id="start"><button id="go">TAP TO START</button><p>Opens full screen in landscape. In the real app this is also where it connects to the MS-60B+.</p></div>
+<div id="stage">
+  <nav id="rail">
+    <button data-s="play" class="on"><svg class="i"><use href="#i-play"/></svg>PLAY</button>
+    <button data-s="edit"><svg class="i"><use href="#i-edit"/></svg>EDIT</button>
+    <button data-s="pick"><svg class="i"><use href="#i-add"/></svg>ADD</button>
+    <button data-s="patches"><svg class="i"><use href="#i-list"/></svg>PATCHES</button>
+    <button data-s="pedal"><svg class="i"><use href="#i-pedal"/></svg>PEDAL</button>
+    <div class="sp"></div>
+    <div id="conn" title="MS-60B+ connected (USB MIDI)"></div>
+  </nav>
+  <main>
+    <section class="screen on" id="s-play">
+      <div class="hdr">
+        <div class="pnum" id="pnum"></div>
+        <div class="pname" id="pname"></div>
+        <div class="chip dirty" id="dirty" hidden>EDITED · not saved</div>
+        <button class="chip" data-go="pedal">BPM <b id="bpmchip"></b></button>
+      </div>
+      <div class="tiles" id="tiles"></div>
+      <div class="hint" id="hint">Tap: on/off · Hold and drag: move · Pencil: edit · Swipe: change patch</div>
+      <div class="nav">
+        <button id="prev"><span class="lab"><svg class="i"><use href="#i-left"/></svg>PREV</span><small id="prevn"></small></button>
+        <button class="tu" data-go="tuner" title="Tuner"><svg class="i"><use href="#i-tune"/></svg></button>
+        <button id="next" class="nx"><span class="lab">NEXT<svg class="i"><use href="#i-right"/></svg></span><small id="nextn"></small></button>
+      </div>
+    </section>
+    <section class="screen" id="s-edit">
+      <div class="chain" id="chain"></div>
+      <div class="knobs swipe" id="knobs"></div>
+      <div class="tools">
+        <button id="byp">Bypass</button>
+        <button data-go="pick"><svg class="i"><use href="#i-swap"/></svg>Replace</button>
+        <button id="mvl"><svg class="i"><use href="#i-left"/></svg></button><button id="mvr"><svg class="i"><use href="#i-right"/></svg></button>
+        <button id="del"><svg class="i"><use href="#i-trash"/></svg></button>
+        <div class="grow"></div>
+        <div class="dsp">DSP <div class="bar"><i id="dspbar"></i></div><span id="dspv"></span></div>
+        <button class="pri" id="save">Save</button>
+      </div>
+    </section>
+    <section class="screen" id="s-pick">
+      <div class="hdr" style="height:32px">
+        <div class="chip" id="pickfor" style="flex:1"></div>
+        <div class="dsp">Room left <b id="room" style="color:var(--text)"></b></div>
+      </div>
+      <div class="pick"><div class="cats" id="cats"></div>
+        <div class="fxwrap"><div class="fxgrid swipe" id="fxgrid"></div><div class="pages" id="fxpages" style="justify-content:center;height:10px"></div></div></div>
+    </section>
+    <section class="screen" id="s-patches">
+      <div class="hdr" style="height:34px"><div class="banks" id="banks"></div></div>
+      <div class="pgrid swipe" id="pgrid"></div>
+    </section>
+    <section class="screen" id="s-pedal">
+      <div class="hdr" style="height:22px"><div class="ttl">PEDAL SETTINGS</div><div class="note" style="font-size:10px;color:var(--dim)">Same items as the pedal's MENU</div></div>
+      <div class="sgrid" id="sgrid"></div>
+    </section>
+    <section class="screen" id="s-tuner">
+      <div class="tuner"><div class="note">E</div><div class="scale"><i></i></div><div class="cents">+6 cents · 41.3 Hz · output muted</div></div>
+    </section>
+    <div class="toast" id="toast"></div>
+  </main>
+</div>
+<script>
+// Mock data only. In the real app this comes from the pedal through the zoom-explorer protocol layer.
+const MAXFX=6, NPATCH=100, LIMIT=270;
+const CAT={DYN:'--c-dyn',FILTER:'--c-flt',DRIVE:'--c-drv',AMP:'--c-amp',MOD:'--c-mod',SFX:'--c-sfx',DELAY:'--c-dly',REVERB:'--c-rev'};
+const LIB={
+  DYN:[['OptComp','Optical compressor',18],['Limiter','Peak limiter',12],['NoiseGate','Gate',6],['MultiComp','2-band comp',30],['SlowAttack','Swell',10],['DynaComp','Comp',14],['Squeeze','Hard comp',16],['Expander','Expander',8],['RackComp','Rack comp',20],['Gate2','Smart gate',7]],
+  FILTER:[['Bass EQ','7-band graphic',14],['AutoWah','Envelope filter',22],['Duke DI','Your DI effect',100,'CUSTOM'],['ParaEQ','Parametric',16]],
+  DRIVE:[['BassFuzz','Fuzz',20],['Bass OD','Overdrive',18]],
+  AMP:[['FLIP66','Flip-top amp',42,'CUSTOM'],['Bass Amp','Tube head',60]],
+  MOD:[['Chorus','Bass chorus',24],['Octave','Sub octave',30]],
+  SFX:[['CUSTOMIR1','Hartke 1x12',68,'IR'],['CUSTOMIR2','Sunn 2x15',68,'IR'],['CUSTOMIR3','Ampeg 1x15+4x10',68,'IR'],['BPM','Patch tempo',2]],
+  DELAY:[['Delay','Digital delay',20]],REVERB:[['Room','Small room',40],['Hall','Hall',48]]
+};
+const names=['INIT','FINGER WARM','PICK GROWL','SUB OCT','FUZZ LEAD','DUB','SLAP CLEAN','FLIP66 VINTAGE','ROOM DI','CHORUS FRETLESS'];
+const patches=Array.from({length:NPATCH},(_,i)=>({n:i+1,name:names[i%10]+(i>=10?' '+(Math.floor(i/10)+1):'')}));
+const sgn=x=>(x>0?'+':'')+x;
+const CIR=()=>[['LO',50,100,null,50],['HI',50,100,null,50],['BAL',200,200,v=>sgn(v-100),100],
+  ['VOL',270,510,v=>((v<=150?0.2*v-60:0.1*v-45)).toFixed(1)+'dB']];
+const P={cur:6,sel:1,kpage:0,dirty:false,rout:6,fx:[
+  {name:'NoiseGate',cat:'DYN',on:false,load:6,params:[['THRSH',10,50],['DECAY',5,10]]},
+  {name:'OptComp',cat:'DYN',on:true,load:18,params:[['SENSE',6,10],['ATTACK',1,1],['TONE',5,10],['LEVEL',80,150]]},
+  {name:'FLIP66',cat:'AMP',on:true,load:42,params:[['GAIN',35,100],['VOL',70,100],['BASS',60,100],['TREB',45,100],['MODEL',1,2],['LEVEL',80,150]]},
+  {name:'CUSTOMIR1',cat:'SFX',on:true,load:68,params:CIR()},
+  {name:'Chorus',cat:'MOD',on:false,load:24,params:[['DEPTH',40,100],['RATE',12,50],['TONE',6,10],['MIX',30,100],['LEVEL',100,150]]}
+]};
+// Pedal MENU items. Ranges marked [fw] come from the firmware analysis; the others are placeholders until read from the pedal.
+const S={bpm:112,outvol:100,usbmon:50,recgain:0,autosave:false};
+const $=id=>document.getElementById(id);
+const col=c=>`var(${CAT[c]})`, used=()=>P.fx.reduce((a,f)=>a+f.load,0), pad=n=>String(n).padStart(3,'0');
+const ico=n=>`<svg class="i"><use href="#i-${n}"/></svg>`;
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1500)}
+function dirty(){P.dirty=true;$('dirty').hidden=false}
+const dots=(n,cur)=>n>1?Array.from({length:n},(_,i)=>`<i class="${i==cur?'on':''}"></i>`).join(''):'';
+const bpmFx=()=>P.fx.find(f=>f.name==='BPM');
+
+function renderPlay(){
+  const p=patches[P.cur];$('pnum').textContent=pad(p.n);$('pname').textContent=p.name;
+  $('bpmchip').textContent=bpmFx()?bpmFx().params[0][1]+' (patch)':S.bpm;
+  $('prevn').textContent=patches[(P.cur+NPATCH-1)%NPATCH].name;$('nextn').textContent=patches[(P.cur+1)%NPATCH].name;
+  const n=P.fx.length, cols=Math.max(4,Math.min(MAXFX,n+(n<MAXFX?1:0)));
+  const t=$('tiles');t.style.gridTemplateColumns=`repeat(${cols},1fr)`;t.style.setProperty('--nmfs',cols>=6?'13.5px':cols==5?'15px':'17px');
+  t.innerHTML=!n?`<div class="tile empty none" data-add>${ico('add')} Empty patch · tap to add an effect</div>`:
+    P.fx.map((f,i)=>`<div class="tile ${f.on?'on':'off'}" style="--cat:${col(f.cat)}" data-i="${i}">
+      <div class="pos">${i+1}</div><div class="cat">${f.cat}</div><div class="nm">${f.name}</div>
+      <div class="bot"><button class="ed" data-ed="${i}" aria-label="Edit ${f.name}"><svg class="i"><use href="#i-pen"/></svg></button><div class="led"></div></div></div>`).join('')
+    +(n<MAXFX?`<div class="tile empty" data-add>${ico('add')}</div>`:'');
+  fitNames('#tiles .nm',10);
+}
+function fitNames(sel,min){document.querySelectorAll(sel).forEach(el=>{el.style.fontSize='';let f=parseFloat(getComputedStyle(el).fontSize);
+  while(el.scrollWidth>el.clientWidth+0.5&&f>min){f-=0.5;el.style.fontSize=f+'px'}})}
+function renderEdit(){
+  const n=P.fx.length;
+  $('chain').innerHTML='<div class="io">IN</div>'+P.fx.map((f,i)=>`<div class="slot ${f.on?'':'off'} ${i==P.sel?'sel':''}" style="--cat:${col(f.cat)}" data-i="${i}"><div class="cat">${f.cat}</div><div class="nm">${f.name}</div></div>`).join('')
+    +(n<MAXFX?`<div class="slot add" data-add>${ico('add')}</div>`:'')+'<div class="io">OUT</div>';fitNames('#chain .nm',8.5);
+  const u=used();$('dspbar').style.width=(u/LIMIT*100)+'%';$('dspv').textContent=`${u}/${LIMIT}`;
+  if(!n){$('knobs').innerHTML='<div style="grid-column:1/-1;text-align:center;color:var(--dim)">No effects. Tap the add slot to add one.</div>';return}
+  const f=P.fx[P.sel], pages=Math.ceil(f.params.length/5); P.kpage=Math.min(P.kpage,pages-1);
+  $('knobs').innerHTML=f.params.slice(P.kpage*5,P.kpage*5+5).map((p,k)=>knob(p,P.kpage*5+k,f.cat)).join('')
+    +`<div class="pages">${dots(pages,P.kpage)}</div>`;
+  $('byp').textContent=f.on?'Bypass':'Enable';
+}
+// param = [name, raw value, max raw, label(raw)?, centre raw?]  (raw range is 0..max, as on the pedal)
+function knob([n,v,max,fmt,ctr],k,c){
+  const ang=x=>-135+270*(x/max),a=ang(v),a0=ctr==null?-135:ang(ctr),r=28,rad=d=>(d-90)*Math.PI/180,pt=d=>[35+r*Math.cos(rad(d)),35+r*Math.sin(rad(d))];
+  const lo=Math.min(a0,a),hi=Math.max(a0,a),[x0,y0]=pt(lo),[x1,y1]=pt(hi),big=hi-lo>180?1:0;
+  return `<div class="knob" data-k="${k}"><svg viewBox="0 0 70 70">
+   <circle cx="35" cy="35" r="${r}" fill="none" stroke="var(--panel2)" stroke-width="6" stroke-dasharray="132 44" transform="rotate(135 35 35)" stroke-linecap="round"/>
+   ${hi-lo>0.5?`<path d="M${x0} ${y0}A${r} ${r} 0 ${big} 1 ${x1} ${y1}" fill="none" stroke="${col(c)}" stroke-width="6" stroke-linecap="round"/>`:''}${ctr!=null?`<circle cx="${pt(a0)[0]}" cy="${pt(a0)[1]}" r="2" fill="var(--dim)"/>`:''}
+   <circle cx="35" cy="35" r="18" fill="var(--panel2)"/><line x1="35" y1="35" x2="${35+16*Math.cos(rad(a))}" y2="${35+16*Math.sin(rad(a))}" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/>
+  </svg><div class="v">${fmt?fmt(v):v}</div><div class="n">${n}</div></div>`;
+}
+let pickCat='SFX',fxPage=0,bank=0;
+function renderPick(){
+  $('cats').innerHTML=Object.keys(LIB).map(c=>`<button class="${c==pickCat?'on':''}" style="--cat:${col(c)}" data-c="${c}">${c}</button>`).join('');
+  const room=LIMIT-used(), list=LIB[pickCat], pages=Math.ceil(list.length/9); fxPage=Math.min(fxPage,pages-1);
+  $('room').textContent=room;
+  $('pickfor').textContent=P.fx.length>=MAXFX?'Chain full (6) · pick to replace '+P.fx[P.sel].name:'Add after '+(P.fx[P.sel]?.name??'IN');
+  const pg=list.slice(fxPage*9,fxPage*9+9);while(pg.length<9)pg.push(null);
+  $('fxgrid').innerHTML=pg.map(x=>{if(!x)return '<div class="fx blank"></div>';const[n,d,l,t]=x;
+    const ir=n.startsWith('CUSTOMIR')&&P.fx.some(f=>f.name.startsWith('CUSTOMIR'));
+    return `<div class="fx ${l>room||ir?'no':''}" data-why="${ir?'Only one CUSTOMIR per chain':'Not enough DSP room'}" data-n="${n}" data-l="${l}"><div class="ld">${l}</div><div class="nm">${n}</div><div class="d">${d}</div>${t?`<span class="tag">${t}</span>`:''}</div>`}).join('');
+  $('fxpages').innerHTML=dots(pages,fxPage);
+}
+function renderPatches(){
+  $('banks').innerHTML=Array.from({length:5},(_,b)=>`<button class="${b==bank?'on':''}" data-b="${b}">${pad(b*20+1)}–${pad(b*20+20)}</button>`).join('');
+  const pal=['--c-dyn','--c-amp','--c-sfx','--c-mod','--c-rev','--c-drv'];
+  $('pgrid').innerHTML=patches.slice(bank*20,bank*20+20).map((p,j)=>{const i=bank*20+j;
+    return `<div class="pc ${i==P.cur?'cur':''}" data-p="${i}"><div class="n">${pad(p.n)}</div><div class="t">${p.name}</div><div class="dots">${pal.slice(0,1+i%6).map(c=>`<i style="background:var(${c})"></i>`).join('')}</div></div>`}).join('');
+}
+function slider(id,v,min,max,ends,mid){const f=(v-min)/(max-min)*100;
+  return `<div class="slider ${mid?'mid':''}" data-sl="${id}" data-min="${min}" data-max="${max}"><div class="ends"><span>${ends[0]}</span><span>${ends[1]}</span></div><div class="tr"></div><div class="fi" style="width:${f}%"></div><div class="th" style="left:${f}%"></div></div>`}
+function renderPedal(){
+  const n=P.fx.length, bf=bpmFx();
+  const taps=Array.from({length:n+1},(_,i)=>`<button class="${P.rout==i?'on':''}" data-rout="${i}">${i==0?'IN':i==n?'OUT':'after '+i}</button>`).join('');
+  $('sgrid').innerHTML=`
+  <div class="card"><div class="top"><span class="k">BPM</span><span class="val">${S.bpm}</span></div>
+    <div class="step"><button data-st="bpm" data-d="-1">−</button><span class="note ${bf?'w':''}">${bf?'This patch has a BPM effect: it sets its own tempo':'Global tempo · hold to change fast'}</span><button data-st="bpm" data-d="1">+</button></div></div>
+  <div class="card"><div class="top"><span class="k">OUTPUT VOLUME</span><span class="val">${S.outvol}</span></div>${slider('outvol',S.outvol,0,120,['0','120'])}</div>
+  <div class="card" style="grid-column:1/-1"><div class="top"><span class="k">R OUT POSITION</span><span class="note">This patch · R output = chain up to this point, L = whole chain</span></div><div class="taps">${taps}</div></div>
+  <div class="card"><div class="top"><span class="k">USB MONITOR</span><span class="val">${S.usbmon}</span></div>${slider('usbmon',S.usbmon,0,100,['PEDAL','USB'],1)}<div class="note">Back to 50 at power-on</div></div>
+  <div class="card"><div class="top"><span class="k">USB REC GAIN</span><span class="val">${S.recgain>0?'+':''}${S.recgain} dB</span></div>
+    <div class="step"><button data-st="recgain" data-d="-1">−</button><span class="note">−15 … +15 dB · saved</span><button data-st="recgain" data-d="1">+</button></div></div>`;
+  // AUTO SAVE is shown in the header area of the real app; kept off by design (see pedal safety)
+}
+let screen='play';
+function go(s){screen=s;document.querySelectorAll('.screen').forEach(e=>e.classList.toggle('on',e.id=='s-'+s));
+  document.querySelectorAll('#rail button').forEach(b=>b.classList.toggle('on',b.dataset.s==s||(s=='tuner'&&b.dataset.s=='play')));
+  if(s=='patches')bank=Math.floor(P.cur/20);
+  ({play:renderPlay,edit:renderEdit,pick:renderPick,patches:renderPatches,pedal:renderPedal})[s]?.();}
+function setPatch(i){P.cur=(i+NPATCH)%NPATCH;P.dirty=false;P.sel=0;P.kpage=0;$('dirty').hidden=true;renderPlay();toast('Patch '+pad(P.cur+1)+' · program change sent')}
+function move(d){const i=P.sel,j=i+d;if(j<0||j>=P.fx.length)return;[P.fx[i],P.fx[j]]=[P.fx[j],P.fx[i]];P.sel=j;dirty();renderEdit()}
+const LIM={bpm:[40,250],recgain:[-15,15]};
+function step(k,d){S[k]=Math.max(LIM[k][0],Math.min(LIM[k][1],S[k]+d));renderPedal();if(screen=='play')renderPlay()}
+
+let swiped=false;const markSwipe=()=>{swiped=true;setTimeout(()=>swiped=false,60)};
+document.addEventListener('click',e=>{
+  if(swiped)return;
+  const t=e.target.closest('[data-s],[data-go],[data-ed],[data-i],[data-add],[data-c],[data-n],[data-p],[data-b],[data-rout],#prev,#next,#byp,#save,#del,#mvl,#mvr');if(!t)return;
+  if(t.dataset.s||t.dataset.go)return go(t.dataset.s||t.dataset.go);
+  if(t.dataset.ed!==undefined){P.sel=+t.dataset.ed;P.kpage=0;return go('edit')}
+  if(t.id=='prev')return setPatch(P.cur-1); if(t.id=='next')return setPatch(P.cur+1);
+  if(t.id=='save'){P.dirty=false;$('dirty').hidden=true;return toast('Saved to '+pad(P.cur+1)+' (asks first in the real app)')}
+  if(t.id=='byp'){if(!P.fx.length)return;P.fx[P.sel].on=!P.fx[P.sel].on;dirty();return renderEdit()}
+  if(t.id=='del'){if(!P.fx.length)return;P.fx.splice(P.sel,1);P.sel=Math.max(0,P.sel-1);dirty();return renderEdit()}
+  if(t.id=='mvl')return move(-1); if(t.id=='mvr')return move(1);
+  if(t.dataset.rout!==undefined){P.rout=+t.dataset.rout;dirty();return renderPedal()}
+  if('add' in t.dataset)return go('pick');
+  if(t.dataset.c){pickCat=t.dataset.c;fxPage=0;return renderPick()}
+  if(t.dataset.b){bank=+t.dataset.b;return renderPatches()}
+  if(t.dataset.n){if(t.classList.contains('no'))return toast(t.dataset.why);
+    const fx={name:t.dataset.n,cat:pickCat,on:true,load:+t.dataset.l,params:t.dataset.n.startsWith('CUSTOMIR')?CIR():t.dataset.n=='BPM'?[['BPM',98,250]]:[['LEVEL',80,150],['TONE',5,10],['MIX',50,100]]};
+    if(P.fx.length<MAXFX){P.sel=P.fx.length?P.sel+1:0;P.fx.splice(P.sel,0,fx)}else P.fx[P.sel]=fx;
+    P.kpage=0;dirty();return go('edit')}
+  if(t.dataset.p)return setPatch(+t.dataset.p),go('play');
+  if(t.dataset.i!==undefined){const i=+t.dataset.i;
+    if(t.classList.contains('tile')){P.fx[i].on=!P.fx[i].on;dirty();renderPlay();toast(P.fx[i].name+(P.fx[i].on?' ON':' OFF'))}
+    else{P.sel=i;P.kpage=0;renderEdit()}}
+});
+// stepper with hold-to-repeat
+let rep;document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-st]');if(!b)return;
+  const k=b.dataset.st,d=+b.dataset.d;step(k,d);let n=0;
+  rep=setTimeout(function r(){n++;step(k,d*(n>12?5:1));rep=setTimeout(r,70)},400)});
+document.addEventListener('pointerup',()=>clearTimeout(rep));
+// gestures: knob drag, slider drag, tile hold+drag reorder, page swipes
+let drag=null,sw=null,hold=null,sl=null;
+document.addEventListener('pointerdown',e=>{
+  const s=e.target.closest('.slider');if(s){sl=s;slide(e);return}
+  const k=e.target.closest('.knob');
+  if(k){const p=P.fx[P.sel].params[+k.dataset.k];drag={p,x:e.clientX,y:e.clientY,v:p[1],k:+k.dataset.k,mode:null};return}
+  const tile=e.target.closest('#tiles .tile[data-i]');
+  if(tile&&!e.target.closest('.ed')){hold={i:+tile.dataset.i,x:e.clientX,y:e.clientY,on:false,
+    t:setTimeout(()=>{hold.on=true;tile.classList.add('lift');navigator.vibrate?.(15)},350)}}
+  const area=e.target.closest('#pgrid,#fxgrid,#knobs,#tiles');if(area)sw={x:e.clientX,y:e.clientY,area};
+});
+function slide(e){const r=sl.getBoundingClientRect(),min=+sl.dataset.min,max=+sl.dataset.max;
+  S[sl.dataset.sl]=Math.round(min+Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(max-min));const id=sl.dataset.sl;renderPedal();sl=document.querySelector(`[data-sl="${id}"]`)}
+document.addEventListener('pointermove',e=>{
+  if(sl)return slide(e);
+  if(hold){if(!hold.on){if(Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>10){clearTimeout(hold.t);hold=null}}
+    else{sw=null;const tiles=[...document.querySelectorAll('#tiles .tile[data-i]')];
+      const j=tiles.findIndex(t=>{const r=t.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right});
+      if(j>=0&&j!==hold.i){const [f]=P.fx.splice(hold.i,1);P.fx.splice(j,0,f);hold.i=j;hold.moved=true;renderPlay();
+        document.querySelector(`#tiles .tile[data-i="${j}"]`).classList.add('lift')}}
+    return}
+  if(!drag)return;const dx=e.clientX-drag.x,dy=drag.y-e.clientY;
+  if(!drag.mode&&Math.hypot(dx,dy)>8)drag.mode=Math.abs(dx)>Math.abs(dy)?'swipe':'knob';
+  if(drag.mode!=='knob')return;
+  const p=drag.p,max=p[2],nv=Math.max(0,Math.min(max,Math.round(drag.v+dy/120*max)));
+  if(nv!==p[1]){p[1]=nv;dirty();const el=document.querySelector(`.knob[data-k="${drag.k}"]`);
+    el.outerHTML=knob(p,drag.k,P.fx[P.sel].cat);document.querySelector(`.knob[data-k="${drag.k}"]`).classList.add('drag')}
+});
+function page(area,d){
+  if(area.id=='pgrid'){const b=bank+d;if(b<0||b>4)return;bank=b;anim(area,d,renderPatches)}
+  else if(area.id=='fxgrid'){const n=Math.ceil(LIB[pickCat].length/9),q=fxPage+d;if(q<0||q>=n)return;fxPage=q;anim(area,d,renderPick)}
+  else if(area.id=='knobs'){const n=Math.ceil(P.fx[P.sel].params.length/5),q=P.kpage+d;if(q<0||q>=n)return;P.kpage=q;anim(area,d,renderEdit)}
+  else setPatch(P.cur+d);
+}
+function anim(el,d,fn){el.classList.add(d>0?'out-l':'out-r');setTimeout(()=>{fn();el.classList.remove('out-l','out-r')},150)}
+document.addEventListener('pointerup',e=>{
+  if(sl){sl=null;return}
+  if(hold){clearTimeout(hold.t);if(hold.on){markSwipe();if(hold.moved){dirty();toast('Order changed · sent to pedal')}renderPlay()}hold=null;if(!sw)return}
+  if(drag){const dx=e.clientX-drag.x;if(drag.mode==='swipe'&&Math.abs(dx)>40){markSwipe();page($('knobs'),dx<0?1:-1)}
+    drag=null;document.querySelectorAll('.knob.drag').forEach(k=>k.classList.remove('drag'));return}
+  if(sw){const dx=e.clientX-sw.x,dy=e.clientY-sw.y;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){markSwipe();page(sw.area,dx<0?1:-1)}sw=null}
+});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+function fit(){const s=Math.min(innerWidth/640,innerHeight/360);$('stage').style.transform=`translate(-50%,-50%) scale(${s})`}
+addEventListener('resize',fit);fit();renderPlay();
+async function enterFS(){
+  try{await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch(e){}
+  try{await screen.orientation.lock('landscape')}catch(e){}
+  await keepAwake();
+  $('start').classList.add('gone');fit();
+}
+let wl=null;
+async function keepAwake(){
+  if(!('wakeLock' in navigator)){awake(false,isSecureContext?'not supported':'needs HTTPS');return}
+  try{wl=await navigator.wakeLock.request('screen');awake(true);wl.addEventListener('release',()=>{wl=null;awake(false,'released')})}
+  catch(e){awake(false,e.name)}
+}
+function awake(on,why){const c=$('conn');c.style.background=on?'var(--accent)':'var(--warn)';c.style.boxShadow=on?'0 0 8px var(--accent)':'none';
+  c.title=on?'Screen kept on':'Screen may lock: '+why;if(!on&&why!=='released'&&!awake.t){awake.t=1;toast('Screen may lock: '+why)}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!wl)keepAwake()});
+addEventListener('pointerdown',()=>{if(!wl&&'wakeLock' in navigator&&document.visibilityState==='visible')keepAwake()},{passive:true});
+$('go').onclick=enterFS;
+const installed=matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches;
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&!installed&&matchMedia('(pointer:coarse)').matches)$('start').classList.remove('gone')});
+if(installed||!matchMedia('(pointer:coarse)').matches){$('start').classList.add('gone');keepAwake()}
+if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
