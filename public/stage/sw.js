@@ -3,8 +3,9 @@
 //  - install: download every file in PRECACHE (all of it, or the install fails and retries next start)
 //  - fetch: answer from the stored copy first (instant, works offline); when online, refresh the copy
 //    in the background so the next start gets the new version. Never makes the app wait for the network.
-const CACHE = 'stage-v3';
-const PRECACHE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'stage-v4';
+const PRECACHE = ['./', './index.html', './pedal.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
+  '../zoom-effect-mappings-ms60bp.json'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
@@ -25,6 +26,13 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('message', e => {
   if (e.data === 'status') e.source.postMessage({ type: 'offline-ready' });
+  // the page lists every file it loaded (the shared pedal modules in the site root); store them too
+  if (e.data?.type === 'store') e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    for (const u of e.data.urls) if (new URL(u).origin === location.origin && !(await c.match(u))) {
+      try { const r = await fetch(u); if (r.ok) await c.put(u, r); } catch {}
+    }
+  })());
 });
 
 async function refresh(req, key, isPage) {

@@ -37,6 +37,8 @@ main{position:relative}
 .chip{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:0 10px;height:32px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim);white-space:nowrap}
 .chip b{color:var(--text);font-size:14px}
 button.chip{cursor:pointer}
+.chip.live{border-color:var(--accent);color:var(--accent)}.chip.err{border-color:var(--bad);color:var(--bad)}
+#live{max-width:190px;overflow:hidden;text-overflow:ellipsis}
 .chip.dirty{border-color:var(--warn);color:var(--warn)}
 .ttl{font-size:13px;font-weight:700;letter-spacing:1px;color:var(--dim);flex:1}
 /* play tiles: 0-6 effects; tap = on/off, hold + drag = reorder, pencil = edit */
@@ -188,6 +190,7 @@ button.chip{cursor:pointer}
         <div class="pnum" id="pnum"></div>
         <div class="pname" id="pname"></div>
         <div class="chip dirty" id="dirty" hidden>EDITED · not saved</div>
+        <button class="chip" id="live">DEMO</button>
         <button class="chip" data-go="pedal">BPM <b id="bpmchip"></b></button>
       </div>
       <div class="tiles" id="tiles"></div>
@@ -235,8 +238,8 @@ button.chip{cursor:pointer}
 </div>
 <script>
 // Mock data only. In the real app this comes from the pedal through the zoom-explorer protocol layer.
-const MAXFX=6, NPATCH=100, LIMIT=270;
-const CAT={DYN:'--c-dyn',FILTER:'--c-flt',DRIVE:'--c-drv',AMP:'--c-amp',MOD:'--c-mod',SFX:'--c-sfx',DELAY:'--c-dly',REVERB:'--c-rev'};
+const MAXFX=6, LIMIT=270; let NPATCH=100, LIVE=false;
+const CAT={DYN:'--c-dyn',FILTER:'--c-flt',DRIVE:'--c-drv',AMP:'--c-amp',MOD:'--c-mod',SFX:'--c-sfx',DELAY:'--c-dly',REVERB:'--c-rev',PREAMP:'--c-amp',PITCH:'--c-mod',SYNTH:'--c-flt'};
 const LIB={
   DYN:[['OptComp','Optical compressor',18],['Limiter','Peak limiter',12],['NoiseGate','Gate',6],['MultiComp','2-band comp',30],['SlowAttack','Swell',10],['DynaComp','Comp',14],['Squeeze','Hard comp',16],['Expander','Expander',8],['RackComp','Rack comp',20],['Gate2','Smart gate',7]],
   FILTER:[['Bass EQ','7-band graphic',14],['AutoWah','Envelope filter',22],['Duke DI','Your DI effect',100,'CUSTOM'],['ParaEQ','Parametric',16]],
@@ -247,7 +250,7 @@ const LIB={
   DELAY:[['Delay','Digital delay',20]],REVERB:[['Room','Small room',40],['Hall','Hall',48]]
 };
 const names=['INIT','FINGER WARM','PICK GROWL','SUB OCT','FUZZ LEAD','DUB','SLAP CLEAN','FLIP66 VINTAGE','ROOM DI','CHORUS FRETLESS'];
-const patches=Array.from({length:NPATCH},(_,i)=>({n:i+1,name:names[i%10]+(i>=10?' '+(Math.floor(i/10)+1):'')}));
+let patches=Array.from({length:NPATCH},(_,i)=>({n:i+1,name:names[i%10]+(i>=10?' '+(Math.floor(i/10)+1):'')}));
 const sgn=x=>(x>0?'+':'')+x;
 const CIR=()=>[['LO',50,100,null,50],['HI',50,100,null,50],['BAL',200,200,v=>sgn(v-100),100],
   ['VOL',270,510,v=>((v<=150?0.2*v-60:0.1*v-45)).toFixed(1)+'dB']];
@@ -261,9 +264,10 @@ const P={cur:6,sel:1,kpage:0,dirty:false,rout:6,fx:[
 // Pedal MENU items. Ranges marked [fw] come from the firmware analysis; the others are placeholders until read from the pedal.
 const S={bpm:112,outvol:100,usbmon:50,recgain:0,autosave:false};
 const $=id=>document.getElementById(id);
-const col=c=>`var(${CAT[c]})`, used=()=>P.fx.reduce((a,f)=>a+f.load,0), pad=n=>String(n).padStart(3,'0');
+const col=c=>`var(${CAT[c]})`, used=()=>P.fx.reduce((a,f)=>a+(f.load??0),0), pad=n=>String(n).padStart(3,'0');
 const ico=n=>`<svg class="i"><use href="#i-${n}"/></svg>`;
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),1500)}
+function ro(){if(!LIVE)return false;toast('Read-only for now · editing comes next');return true}
 function dirty(){P.dirty=true;$('dirty').hidden=false}
 const dots=(n,cur)=>n>1?Array.from({length:n},(_,i)=>`<i class="${i==cur?'on':''}"></i>`).join(''):'';
 const bpmFx=()=>P.fx.find(f=>f.name==='BPM');
@@ -287,7 +291,7 @@ function renderEdit(){
   const n=P.fx.length;
   $('chain').innerHTML='<div class="io">IN</div>'+P.fx.map((f,i)=>`<div class="slot ${f.on?'':'off'} ${i==P.sel?'sel':''}" style="--cat:${col(f.cat)}" data-i="${i}"><div class="cat">${f.cat}</div><div class="nm">${f.name}</div></div>`).join('')
     +(n<MAXFX?`<div class="slot add" data-add>${ico('add')}</div>`:'')+'<div class="io">OUT</div>';fitNames('#chain .nm',8.5);
-  const u=used();$('dspbar').style.width=(u/LIMIT*100)+'%';$('dspv').textContent=`${u}/${LIMIT}`;
+  const u=used();$('dspbar').style.width=(LIVE?0:u/LIMIT*100)+'%';$('dspv').textContent=LIVE?'n/a':`${u}/${LIMIT}`;
   if(!n){$('knobs').innerHTML='<div style="grid-column:1/-1;text-align:center;color:var(--dim)">No effects. Tap the add slot to add one.</div>';return}
   const f=P.fx[P.sel], pages=Math.ceil(f.params.length/5); P.kpage=Math.min(P.kpage,pages-1);
   $('knobs').innerHTML=f.params.slice(P.kpage*5,P.kpage*5+5).map((p,k)=>knob(p,P.kpage*5+k,f.cat)).join('')
@@ -342,7 +346,7 @@ function go(s){screen=s;document.querySelectorAll('.screen').forEach(e=>e.classL
   document.querySelectorAll('#rail button').forEach(b=>b.classList.toggle('on',b.dataset.s==s||(s=='tuner'&&b.dataset.s=='play')));
   if(s=='patches')bank=Math.floor(P.cur/20);
   ({play:renderPlay,edit:renderEdit,pick:renderPick,patches:renderPatches,pedal:renderPedal})[s]?.();}
-function setPatch(i){P.cur=(i+NPATCH)%NPATCH;P.dirty=false;P.sel=0;P.kpage=0;$('dirty').hidden=true;renderPlay();toast('Patch '+pad(P.cur+1)+' · program change sent')}
+function setPatch(i){i=(i+NPATCH)%NPATCH;if(LIVE){stageSelect(i);return}P.cur=i;P.dirty=false;P.sel=0;P.kpage=0;$('dirty').hidden=true;renderPlay();toast('Patch '+pad(P.cur+1)+' · program change sent')}
 function move(d){const i=P.sel,j=i+d;if(j<0||j>=P.fx.length)return;[P.fx[i],P.fx[j]]=[P.fx[j],P.fx[i]];P.sel=j;dirty();renderEdit()}
 const LIM={bpm:[40,250],recgain:[-15,15]};
 function step(k,d){S[k]=Math.max(LIM[k][0],Math.min(LIM[k][1],S[k]+d));renderPedal();if(screen=='play')renderPlay()}
@@ -354,36 +358,39 @@ document.addEventListener('click',e=>{
   if(t.dataset.s||t.dataset.go)return go(t.dataset.s||t.dataset.go);
   if(t.dataset.ed!==undefined){P.sel=+t.dataset.ed;P.kpage=0;return go('edit')}
   if(t.id=='prev')return setPatch(P.cur-1); if(t.id=='next')return setPatch(P.cur+1);
+  if(['save','byp','del','mvl','mvr'].includes(t.id)&&ro())return;
+  if(t.dataset.rout!==undefined&&ro())return;
   if(t.id=='save'){P.dirty=false;$('dirty').hidden=true;return toast('Saved to '+pad(P.cur+1)+' (asks first in the real app)')}
   if(t.id=='byp'){if(!P.fx.length)return;P.fx[P.sel].on=!P.fx[P.sel].on;dirty();return renderEdit()}
   if(t.id=='del'){if(!P.fx.length)return;P.fx.splice(P.sel,1);P.sel=Math.max(0,P.sel-1);dirty();return renderEdit()}
   if(t.id=='mvl')return move(-1); if(t.id=='mvr')return move(1);
   if(t.dataset.rout!==undefined){P.rout=+t.dataset.rout;dirty();return renderPedal()}
-  if('add' in t.dataset)return go('pick');
+  if('add' in t.dataset){if(ro())return;return go('pick')}
   if(t.dataset.c){pickCat=t.dataset.c;fxPage=0;return renderPick()}
   if(t.dataset.b){bank=+t.dataset.b;return renderPatches()}
-  if(t.dataset.n){if(t.classList.contains('no'))return toast(t.dataset.why);
+  if(t.dataset.n){if(ro())return;if(t.classList.contains('no'))return toast(t.dataset.why);
     const fx={name:t.dataset.n,cat:pickCat,on:true,load:+t.dataset.l,params:t.dataset.n.startsWith('CUSTOMIR')?CIR():t.dataset.n=='BPM'?[['BPM',98,250]]:[['LEVEL',80,150],['TONE',5,10],['MIX',50,100]]};
     if(P.fx.length<MAXFX){P.sel=P.fx.length?P.sel+1:0;P.fx.splice(P.sel,0,fx)}else P.fx[P.sel]=fx;
     P.kpage=0;dirty();return go('edit')}
   if(t.dataset.p)return setPatch(+t.dataset.p),go('play');
   if(t.dataset.i!==undefined){const i=+t.dataset.i;
-    if(t.classList.contains('tile')){P.fx[i].on=!P.fx[i].on;dirty();renderPlay();toast(P.fx[i].name+(P.fx[i].on?' ON':' OFF'))}
+    if(t.classList.contains('tile')){if(ro())return;P.fx[i].on=!P.fx[i].on;dirty();renderPlay();toast(P.fx[i].name+(P.fx[i].on?' ON':' OFF'))}
     else{P.sel=i;P.kpage=0;renderEdit()}}
 });
 // stepper with hold-to-repeat
-let rep;document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-st]');if(!b)return;
+let rep;document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-st]');if(!b||ro())return;
   const k=b.dataset.st,d=+b.dataset.d;step(k,d);let n=0;
   rep=setTimeout(function r(){n++;step(k,d*(n>12?5:1));rep=setTimeout(r,70)},400)});
 document.addEventListener('pointerup',()=>clearTimeout(rep));
 // gestures: knob drag, slider drag, tile hold+drag reorder, page swipes
 let drag=null,sw=null,hold=null,sl=null;
 document.addEventListener('pointerdown',e=>{
-  const s=e.target.closest('.slider');if(s){sl=s;slide(e);return}
+  const s=e.target.closest('.slider');if(s){if(ro())return;sl=s;slide(e);return}
   const k=e.target.closest('.knob');
+  if(k&&LIVE){ro();return}
   if(k){const p=P.fx[P.sel].params[+k.dataset.k];drag={p,x:e.clientX,y:e.clientY,v:p[1],k:+k.dataset.k,mode:null};return}
   const tile=e.target.closest('#tiles .tile[data-i]');
-  if(tile&&!e.target.closest('.ed')){hold={i:+tile.dataset.i,x:e.clientX,y:e.clientY,on:false,
+  if(tile&&!LIVE&&!e.target.closest('.ed')){hold={i:+tile.dataset.i,x:e.clientX,y:e.clientY,on:false,
     t:setTimeout(()=>{hold.on=true;tile.classList.add('lift');navigator.vibrate?.(15)},350)}}
   const area=e.target.closest('#pgrid,#fxgrid,#knobs,#tiles');if(area)sw={x:e.clientX,y:e.clientY,area};
 });
@@ -423,7 +430,7 @@ function fit(){const s=Math.min(innerWidth/640,innerHeight/360);$('stage').style
 addEventListener('resize',fit);fit();renderPlay();
 async function enterFS(){
   try{await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch(e){}
-  try{await screen.orientation.lock('landscape')}catch(e){}
+  try{await window.screen.orientation.lock('landscape')}catch(e){}
   await keepAwake();
   $('start').classList.add('gone');fit();
 }
@@ -437,7 +444,8 @@ function awake(on,why){const c=$('conn');c.style.background=on?'var(--accent)':'
   c.title=on?'Screen kept on':'Screen may lock: '+why;if(!on&&why!=='released'&&!awake.t){awake.t=1;toast('Screen may lock: '+why)}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!wl)keepAwake()});
 addEventListener('pointerdown',()=>{if(!wl&&'wakeLock' in navigator&&document.visibilityState==='visible')keepAwake()},{passive:true});
-$('go').onclick=enterFS;
+$('go').onclick=()=>{enterFS();window.stageConnect?.()};
+$('live').onclick=()=>window.stageConnect?.();
 const installed=matchMedia('(display-mode: fullscreen)').matches||matchMedia('(display-mode: standalone)').matches;
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&!installed&&matchMedia('(pointer:coarse)').matches)$('start').classList.remove('gone')});
 if(installed||!matchMedia('(pointer:coarse)').matches){$('start').classList.add('gone');keepAwake()}
@@ -448,9 +456,53 @@ if('serviceWorker' in navigator&&isSecureContext){
     if(e.data?.type==='offline-ready'&&!localStorage.stageOffline){localStorage.stageOffline=1;toast('Stored on this phone · works offline')}
     if(e.data?.type==='update-ready')toast('Update downloaded · used at next start');
   });
-  navigator.serviceWorker.ready.then(r=>r.active?.postMessage('status'));
+  navigator.serviceWorker.ready.then(r=>{r.active?.postMessage('status');
+    setTimeout(()=>r.active?.postMessage({type:'store',urls:performance.getEntriesByType('resource').map(e=>e.name.split('#')[0])}),3000)});
   navigator.storage?.persist?.(); // ask Android not to clear the stored app when space runs low
 }
+</script>
+<script type="module">
+import { pedal, connect, chainOf, selectPatch } from './pedal.js';
+window.stageConnect = connect;
+window.stageSelect = selectPatch;
+const chip = document.getElementById('live');
+// pedal names are two 10-character screen lines; show them as one line
+const clean = n => n.replace(/\s+/g, ' ').trim();
+const label = () => {
+  const st = pedal.state, m = pedal.message;
+  if (st === 'connected') return pedal.loaded < pedal.numPatches ? `READING ${pedal.loaded}/${pedal.numPatches}` : 'LIVE · ' + m;
+  if (st === 'connecting' || st === 'searching') return m + '…';
+  return st === 'idle' ? 'DEMO' : 'DEMO · ' + m;
+};
+function status() {
+  chip.textContent = label();
+  chip.title = 'Tap to connect again';
+  chip.className = 'chip ' + (pedal.state === 'connected' ? 'live' : pedal.state === 'error' || pedal.state === 'nomidi' ? 'err' : '');
+}
+function rerender() { ({ play: renderPlay, edit: renderEdit, pick: renderPick, patches: renderPatches, pedal: renderPedal })[screen]?.(); }
+function sync() {
+  const d = pedal.device, p = d?.currentPatch;
+  if (!d || !p) return;
+  LIVE = true;
+  NPATCH = d.patchList.length || NPATCH;
+  patches = Array.from({ length: NPATCH }, (_, i) => ({ n: i + 1, name: clean(d.patchList[i]?.name ?? '…') }));
+  if (d.currentMemorySlotNumber >= 0) P.cur = d.currentMemorySlotNumber;
+  patches[P.cur] = { n: P.cur + 1, name: clean(p.name ?? '') };
+  P.fx = chainOf(p);
+  P.sel = Math.min(P.sel, Math.max(0, P.fx.length - 1));
+  P.dirty = false; $('dirty').hidden = true;
+  S.bpm = d.currentTempo ?? p.tempo ?? S.bpm;
+  rerender();
+}
+pedal.on(what => {
+  status();
+  if (what === 'state' && pedal.state === 'error') toast('Pedal: ' + pedal.message);
+  if (what === 'state' && pedal.state === 'connected') toast('Connected · read-only');
+  if (what === 'patch' || what === 'slot' || what === 'tempo') sync();
+  if (what === 'list' && LIVE) { const d = pedal.device; d.patchList.forEach((q, i) => { if (q && patches[i] && i !== P.cur) patches[i].name = clean(q.name); }); if (screen === 'patches' || screen === 'play') rerender(); }
+});
+// desktop: connect straight away; phone: on the start tap (the browser needs a tap for full screen anyway)
+if (document.getElementById('start').classList.contains('gone')) connect();
 </script>
 </body>
 </html>
